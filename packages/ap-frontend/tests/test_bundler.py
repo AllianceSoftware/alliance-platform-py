@@ -325,12 +325,14 @@ class TestViteBundlerTestCase(TestCase):
                 "assets/Button-def456.js",
             ],
         )
+        # The CSS of imports comes before the CSS of the importer so the importer's styles win at equal
+        # specificity: TestComponent imports TestComponentTwo and Button, TestComponentTwo imports Button
         self.assertEqual(
             deps.get_css_dependencies(),
             [
-                "assets/TestComponent-ab23ac31.css",
-                "assets/TestComponentTwo-b99abbde.css",
                 "assets/Button-abc123.css",
+                "assets/TestComponentTwo-b99abbde.css",
+                "assets/TestComponent-ab23ac31.css",
             ],
         )
         self.assertEqual(deps.get_dynamic_js_dependencies(), ["assets/Input-b2.js"])
@@ -341,7 +343,19 @@ class TestViteBundlerTestCase(TestCase):
             deps2.get_js_dependencies(),
             ["assets/TestComponentTwo-6347c19f.js", "assets/jsx-runtime-a1.js", "assets/Button-def456.js"],
         )
+        self.assertEqual(
+            deps2.get_css_dependencies(),
+            ["assets/Button-abc123.css", "assets/TestComponentTwo-b99abbde.css"],
+        )
         deps2.merge(deps)
+        self.assertEqual(
+            deps2.get_css_dependencies(),
+            [
+                "assets/Button-abc123.css",
+                "assets/TestComponentTwo-b99abbde.css",
+                "assets/TestComponent-ab23ac31.css",
+            ],
+        )
         self.assertEqual(
             deps2.get_js_dependencies(),
             [
@@ -368,6 +382,15 @@ class TestViteBundlerTestCase(TestCase):
         self.assertEqual(
             sorted(tags),
             test_component_tags,
+        )
+        # Stylesheets of imports are linked before the importer's so the importer's styles win
+        self.assertEqual(
+            [tag for tag in tags if tag.startswith("<link")],
+            [
+                '<link rel="stylesheet" href="/test-static/assets/Button-abc123.css">',
+                '<link rel="stylesheet" href="/test-static/assets/TestComponentTwo-b99abbde.css">',
+                '<link rel="stylesheet" href="/test-static/assets/TestComponent-ab23ac31.css">',
+            ],
         )
         # TestComponentTwo is a dependency of TestComponent so should have same set of tags
         # except for its javascript file. `get_embed_code` only includes the direct JS file for each
