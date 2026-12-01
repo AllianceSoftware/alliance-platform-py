@@ -49,6 +49,32 @@ class ViteManifestAssetMissingError(Exception):
         super().__init__(f"{path} not found in manifest file '{manifest_file}'")
 
 
+def _css_files_imports_first(assets: list[ViteManifestAsset]) -> list[str]:
+    """Return the CSS files of ``assets``, with the CSS of each asset's imports before its own
+
+    The CSS of an import that is not in ``assets`` is left out.
+    """
+    included = set(assets)
+    visited: set[ViteManifestAsset] = set()
+    css_files: list[str] = []
+
+    def visit(asset: ViteManifestAsset):
+        if asset in visited:
+            return
+        visited.add(asset)
+        for imp in asset.imports:
+            imported = asset.manifest.get_asset(imp)
+            if imported in included:
+                visit(imported)
+        for css_file in asset.css:
+            if css_file not in css_files:
+                css_files.append(css_file)
+
+    for asset in assets:
+        visit(asset)
+    return css_files
+
+
 class AssetDependencies:
     #: Any dependencies not loaded dynamically. This includes any dependencies of dependencies.
     dependencies: list[ViteManifestAsset]
@@ -69,13 +95,12 @@ class AssetDependencies:
         return deps
 
     def get_css_dependencies(self) -> list[str]:
-        """Returns list of css file names used"""
-        deps = []
-        for asset in self.dependencies:
-            for css_file in asset.css:
-                if css_file not in deps:
-                    deps.append(css_file)
-        return deps
+        """Returns list of css file names used
+
+        The CSS of an asset's imports comes before the asset's own CSS, as in the HTML Vite generates. A
+        module's styles can then override those of the modules it imports with selectors of equal specificity.
+        """
+        return _css_files_imports_first(self.dependencies)
 
     def get_dynamic_js_dependencies(self) -> list[str]:
         """Returns list of javascript file names used by any dynamic imports"""
@@ -86,13 +111,11 @@ class AssetDependencies:
         return deps
 
     def get_dynamic_css_dependencies(self) -> list[str]:
-        """Returns list of css file names used by any dynamic imports"""
-        deps = []
-        for asset in self.dynamic_dependencies:
-            for css_file in asset.css:
-                if css_file not in deps:
-                    deps.append(css_file)
-        return deps
+        """Returns list of css file names used by any dynamic imports
+
+        Ordered as in :meth:`get_css_dependencies`.
+        """
+        return _css_files_imports_first(self.dynamic_dependencies)
 
     def merge(self, deps: AssetDependencies):
         """Merge two ``AssetDependencies`` together"""
