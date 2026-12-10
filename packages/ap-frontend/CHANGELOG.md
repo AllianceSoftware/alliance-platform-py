@@ -1,5 +1,12 @@
 # alliance-platform-frontend
 
+## 0.0.25
+
+### Patch Changes
+
+- 7c4db6f: Link the stylesheets of a bundle's imports before the bundle's own, matching the order styles load in development.
+  Before, an imported bundle's styles could override the importer's in production.
+
 ## 0.0.24
 
 ### Patch Changes
